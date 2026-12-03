@@ -7,7 +7,7 @@ import NutritionBar from '../components/NutritionBar';
 import AiAdviceCard from '../components/AiAdviceCard';
 
 const LOCATIONS = ['第1食堂', '第2食堂', 'カフェ', '売店'];
-const CATEGORIES = ['すべて', '主食', '主菜', '副菜', '汁物', 'デザート', '飲み物', 'その他'];
+const CATEGORIES = ['すべて', '主食', '主菜', '副菜', '汁物', '甘味', '飲み物', 'その他'];
 
 export default function MenuPage() {
   const { user, profile } = useAuth();
