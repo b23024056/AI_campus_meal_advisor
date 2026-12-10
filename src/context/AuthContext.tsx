@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
-import { supabase, supabaseConfigError } from '../lib/supabase';
+import { supabase, supabaseConfigError, testGuestMode } from '../lib/supabase';
 import type { Profile } from '../types/database';
 
 interface AuthContextValue {
@@ -39,30 +39,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) await fetchProfile(user.id);
   }
 
-  useEffect(() => {
-    if (!supabase) {
+    useEffect(() => {
+    const client = supabase;
+    if (!client) {
       setLoading(false);
       return;
     }
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    let active = true;
+    client.auth.getSession().then(async ({ data, error }) => {
+      if (!active) return;
+
+      let session = data.session;
+      if (testGuestMode && !session && !error) {
+        const result = await client.auth.signInAnonymously();
+        session = result.data.session;
+      }
+
+      if (!active) return;
       setSession(session);
       setUser(session?.user ?? null);
-      if (session?.user) fetchProfile(session.user.id).finally(() => setLoading(false));
-      else setLoading(false);
+      if (session?.user) await fetchProfile(session.user.id);
+    }).catch(() => {
+      if (active) {
+        setSession(null);
+        setUser(null);
+        setProfile(null);
+      }
+    }).finally(() => {
+      if (active) setLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((_, session) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        (async () => { await fetchProfile(session.user.id); })();
+        void fetchProfile(session.user.id);
       } else {
         setProfile(null);
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   async function signUp(email: string, password: string) {

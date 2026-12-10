@@ -10,3 +10,8 @@ export const supabaseConfigError = !supabaseUrl || !supabaseAnonKey
 export const supabase: SupabaseClient | null = supabaseUrl && supabaseAnonKey
 	? createClient(supabaseUrl, supabaseAnonKey)
 	: null;
+
+export const testGuestMode =
+  process.env.NODE_ENV === 'development' &&
+  process.env.NEXT_PUBLIC_TEST_GUEST_MODE === '1' &&
+  /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\/?$/.test(supabaseUrl ?? '');

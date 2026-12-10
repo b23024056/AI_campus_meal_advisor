@@ -8,6 +8,7 @@ import ProfilePage from './screens/ProfilePage';
 import BottomNav from './components/BottomNav';
 import TopBar from './components/TopBar';
 import { Loader2 } from 'lucide-react';
+import { testGuestMode } from './lib/supabase';
 
 type Tab = 'menu' | 'log' | 'profile';
 
@@ -23,7 +24,11 @@ function AppInner() {
     );
   }
 
-  if (!user) return <AuthPage />;
+  if (!user) {
+    return testGuestMode
+      ? <p role="alert">テスト環境に接続できませんでした。再読み込みしてください。</p>
+      : <AuthPage />;
+  }
   if (!profile) return <OnboardingPage />;
 
   return (
