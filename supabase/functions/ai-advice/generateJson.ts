@@ -4,9 +4,12 @@ export function createJsonGenerator() {
   if (!geminiKey && !openaiKey) return null;
 
   return async (system: string, input: string, maxTokens: number) => {
-    const signal = AbortSignal.timeout(12000);
+    const signal = AbortSignal.timeout(geminiKey ? 20_000 : 12_000);
     if (geminiKey) {
       const model = Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-2.5-flash-lite";
+      const thinkingConfig = /^gemini-3(?:\.\d+)?-flash(?:-|$)/.test(model)
+        ? { thinkingLevel: "minimal" }
+        : undefined;
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
@@ -19,6 +22,7 @@ export function createJsonGenerator() {
             generationConfig: {
               responseMimeType: "application/json",
               maxOutputTokens: maxTokens,
+              thinkingConfig,
             },
           }),
         },

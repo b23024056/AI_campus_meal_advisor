@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { describeAdviceError } from '../lib/mealAdvice';
 import { loggedFood, rankMenu } from '../lib/mealPlan';
 import type { NutrientTotals } from '../lib/mealPlan';
 import { supabase } from '../lib/supabase';
@@ -29,7 +30,7 @@ function describeDifference({ amount, target, unit }: NutrientComparison) {
 export default function DailyMealReview({ nutrients, logs, targets, saltAmount, saltLimit, saltComplete }: DailyMealReviewProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [review, setReview] = useState<{ summary: string; menu: MenuItem[]; aiSelected: boolean }>();
+  const [review, setReview] = useState<{ summary: string; issue: string; menu: MenuItem[]; aiSelected: boolean }>();
 
   async function generateReview() {
     if (!supabase || busy) return;
@@ -40,28 +41,32 @@ export default function DailyMealReview({ nutrients, logs, targets, saltAmount, 
       const { data, error: menuError } = await supabase.from('menu_items').select('*').eq('available', true);
       if (menuError) throw menuError;
       const candidates = rankMenu(data ?? [], targets, targets, 'breakfast', saltLimit === null ? null : saltLimit / 3);
+      setReview({ summary: '', issue: '', menu: candidates.slice(0, 3), aiSelected: false });
       const meals = logs.flatMap((log) => {
         const food = loggedFood(log);
-        return food ? [{ meal: log.meal_type, name: food.name, quantity: log.quantity,
-          calories: food.calories, protein_g: food.protein_g, fat_g: food.fat_g, carbs_g: food.carbs_g,
-          salt_equivalent_g: food.salt_equivalent_g }] : [];
+        return food ? [{ meal: log.meal_type, name: food.name, quantity: log.quantity }] : [];
       });
-      const { data: response } = await supabase.functions.invoke('ai-advice', {
+      const aiCandidates = candidates.slice(0, 5);
+      const { data: response, error: aiError } = await supabase.functions.invoke('ai-advice', {
         body: {
           kind: 'daily-meal-review',
-          meals: meals.slice(0, 60),
-          incomplete: meals.length !== logs.length || meals.length > 60,
+          meals: meals.slice(0, 20),
+          incomplete: meals.length !== logs.length || meals.length > 20,
           nutrients,
           salt: { amount: saltAmount, limit: saltLimit, complete: saltComplete },
-          candidates: candidates.map(({ id, name, calories, protein_g, fat_g, carbs_g, salt_equivalent_g }) =>
+          candidates: aiCandidates.map(({ id, name, calories, protein_g, fat_g, carbs_g, salt_equivalent_g }) =>
             ({ id, name, calories, protein_g, fat_g, carbs_g, salt_equivalent_g })),
         },
-      }).catch(() => ({ data: null }));
+      }).catch((error: unknown) => ({ data: null, error: error ?? new Error() }));
 
       const ids: unknown[] = Array.isArray(response?.ids) ? response.ids : [];
-      const picked = [...new Set(ids)].flatMap((id) => candidates.filter((item) => item.id === id));
+      const picked = [...new Set(ids)].flatMap((id) => aiCandidates.filter((item) => item.id === id));
       const menu = [...picked, ...candidates.filter((item) => !picked.includes(item))].slice(0, 3);
-      setReview({ summary: typeof response?.summary === 'string' ? response.summary : '', menu, aiSelected: picked.length > 0 });
+      const summary = typeof response?.summary === 'string' ? response.summary.trim() : '';
+      const issue = aiError
+        ? await describeAdviceError(aiError)
+        : summary ? '' : 'AI から評価文が返りませんでした。';
+      setReview({ summary, issue, menu, aiSelected: picked.length > 0 });
     } catch {
       setError('評価と候補を取得できませんでした。もう一度お試しください。');
     } finally {
@@ -110,7 +115,7 @@ export default function DailyMealReview({ nutrients, logs, targets, saltAmount, 
       {review && (
         <div role="status" className="mt-3 space-y-3">
           <p className="text-sm text-gray-700">
-            {review.summary || 'AIの評価を取得できませんでした。上の目標比較を確認してください。'}
+            {busy ? 'AI が評価文を作成中です。' : review.summary || review.issue}
           </p>
           <div>
             <h4 className="text-sm font-semibold text-gray-900">翌日のメニュー候補</h4>

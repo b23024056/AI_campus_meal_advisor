@@ -25,16 +25,21 @@ export async function requestMealAdvice(selectedItems: MenuItem[], profile: Prof
     } },
   });
 
-  if (error instanceof FunctionsHttpError) {
-    const response: Response = error.context;
-    const details = await response.json().catch(() => null);
-    const providerError = typeof details?.error === 'string'
-      ? details.error.match(/^(?:Error: )?(Gemini|OpenAI) API error: ([45]\d{2})$/)
-      : null;
-    if (providerError) throw new Error(`${providerError[1]} API に接続できませんでした（HTTP ${providerError[2]}）。`);
-    throw new Error(`評価を取得できませんでした（HTTP ${response.status}）。`);
-  }
-  if (error) throw new Error('AI 評価の関数に接続できませんでした。');
+  if (error) throw new Error(await describeAdviceError(error));
   if (!isMealAdvice(data)) throw new Error('AI から有効な評価が返りませんでした。もう一度お試しください。');
   return data;
+}
+
+
+export async function describeAdviceError(error: unknown): Promise<string> {
+  if (!(error instanceof FunctionsHttpError)) return 'AI 評価の関数に接続できませんでした。';
+  const response: Response = error.context;
+  const details = await response.json().catch(() => null);
+  const providerError = typeof details?.error === 'string'
+    ? details.error.match(/^(?:Error: )?(Gemini|OpenAI) API error: ([45]\d{2})$/)
+    : null;
+  if (providerError) return `${providerError[1]} API に接続できませんでした（HTTP ${providerError[2]}）。`;
+  if (details?.code === 'ai_timeout') return 'AI の応答が時間内に届きませんでした。もう一度お試しください。';
+  if (details?.code === 'ai_not_configured') return 'Edge Function に AI の API キーが設定されていません。';
+  return `評価を取得できませんでした（HTTP ${response.status}）。`;
 }
