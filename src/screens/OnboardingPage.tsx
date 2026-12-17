@@ -46,6 +46,7 @@ export default function OnboardingPage() {
     height_cm: '',
     weight_kg: '',
     age: '',
+    nutrition_reference_sex: '',
     activity_level: 'moderate' as ActivityLevel,
     goal: 'maintain' as Goal,
   });
@@ -68,6 +69,7 @@ export default function OnboardingPage() {
       height_cm: parseFloat(form.height_cm) || null,
       weight_kg: weight,
       age: parseInt(form.age) || null,
+      nutrition_reference_sex: form.nutrition_reference_sex || null,
       activity_level: form.activity_level,
       goal: form.goal,
       target_calories: calories,
@@ -145,6 +147,19 @@ export default function OnboardingPage() {
                   </div>
                 </div>
               </div>
+              <label className="block text-sm text-gray-700">
+                栄養基準に用いる性別
+                <select
+                  value={form.nutrition_reference_sex}
+                  onChange={(e) => update('nutrition_reference_sex', e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-gray-200 px-3 py-2"
+                >
+                  <option value="">未選択</option>
+                  <option value="male">男性</option>
+                  <option value="female">女性</option>
+                </select>
+              </label>
+
               <button
                 onClick={() => setStep(2)}
                 className="mt-6 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"

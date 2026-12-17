@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
+import { getSaltTarget } from '../lib/saltTarget';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import type { MealLog } from '../types/database';
-import { Calendar, TrendingUp, Flame, Dumbbell, ChevronLeft, ChevronRight, Trash2, Loader2 } from 'lucide-react';
+import { Calendar, TrendingUp, ChevronLeft, ChevronRight, Trash2, Loader2 } from 'lucide-react';
 
 function formatDate(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -10,6 +11,58 @@ function formatDate(d: Date) {
 
 function parseDate(s: string) {
   return new Date(s + 'T00:00:00');
+}
+
+interface NutrientProgressProps {
+  label: string;
+  amount: number | null;
+  target: number | null;
+  barColor: string;
+  upperLimit?: boolean;
+  partial?: boolean;
+  wide?: boolean;
+  unit?: string;
+}
+
+function NutrientProgress({ label, amount, target, barColor, upperLimit, partial, wide, unit = 'g' }: NutrientProgressProps) {
+  const percent = amount !== null && target !== null && target > 0 ? Math.round(amount / target * 100) : null;
+  const remaining = amount === null || target === null ? 0 : target - amount;
+  const decimals = unit === 'kcal' ? 0 : 1;
+
+  return (
+    <div className={`rounded-xl bg-gray-50 p-3 ${wide ? 'col-span-full' : ''}`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h4 className="text-xs font-semibold text-gray-800">{label}</h4>
+        {percent !== null && !partial && <span className="text-xs text-gray-600">{percent}%</span>}
+      </div>
+      <div className="mt-1 text-sm font-semibold text-gray-900">
+        {amount === null ? '未登録' : `${amount.toFixed(decimals)} ${unit}`}
+        {target !== null && (
+          <span className="font-normal text-gray-600">
+            {upperLimit ? ` / ${target} ${unit}未満（目標）` : ` / ${target} ${unit}`}
+          </span>
+        )}
+      </div>
+      {percent !== null && (
+        <div
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-200"
+          role="progressbar"
+          aria-label={label}
+          aria-valuenow={Math.min(100, percent)}
+          aria-valuetext={`目安の ${percent}%${partial ? '（登録済み分）' : ''}`}
+        >
+          <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.min(100, percent)}%` }} />
+        </div>
+      )}
+      {amount !== null && target !== null && target > 0 && !partial && (
+        <p className="mt-1 text-xs text-gray-600">
+          {upperLimit && remaining === 0 && '目標量に達しました'}
+          {remaining < 0 && `${(-remaining).toFixed(decimals)} ${unit} 超過`}
+          {(remaining > 0 || (!upperLimit && remaining === 0)) && `あと ${remaining.toFixed(decimals)} ${unit}`}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export default function LogPage() {
@@ -59,23 +112,26 @@ export default function LogPage() {
   const dailySummary = useMemo(() => {
     return weekDays.map((day) => {
       const dateStr = formatDate(day);
-      const dayLogs = logs.filter((l) => l.logged_at.startsWith(dateStr));
-      const calories = dayLogs.reduce((s, l) => s + (l.menu_items?.calories ?? 0), 0);
-      const protein = dayLogs.reduce((s, l) => s + (l.menu_items?.protein_g ?? 0), 0);
-      return { date: dateStr, day, calories, protein, count: dayLogs.length };
+      const dayLogs = logs.filter((l) => formatDate(new Date(l.logged_at)) === dateStr);
+      const calories = dayLogs.reduce((s, l) => s + (l.menu_items?.calories ?? 0) * l.quantity, 0);
+      return { date: dateStr, day, calories, count: dayLogs.length };
     });
   }, [logs, weekDays]);
 
-  const selectedLogs = logs.filter((l) => l.logged_at.startsWith(selectedDate));
-  const selectedCalories = selectedLogs.reduce((s, l) => s + (l.menu_items?.calories ?? 0), 0);
-  const selectedProtein = selectedLogs.reduce((s, l) => s + (l.menu_items?.protein_g ?? 0), 0);
-  const selectedFat = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.fat_g ?? 0) * log.quantity,0,);
-  const selectedCarbs = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.carbs_g ?? 0) * log.quantity,0,);
-  const selectedSugar = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.sugar_g ?? 0) * log.quantity,0,);
-  const saltLogs = selectedLogs.filter((log) => log.menu_items?.salt_equivalent_g != null,);
-  const selectedSalt = saltLogs.reduce((sum, log) => sum + (log.menu_items?.salt_equivalent_g ?? 0) * log.quantity,0,);
-  const calorieTarget = profile?.target_calories ?? 2000;
+  const selectedLogs = logs.filter((log) => formatDate(new Date(log.logged_at)) === selectedDate);
+  const selectedCalories = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.calories ?? 0) * log.quantity, 0);
+  const selectedProtein = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.protein_g ?? 0) * log.quantity, 0);
+  const selectedFat = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.fat_g ?? 0) * log.quantity, 0);
+  const selectedCarbs = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.carbs_g ?? 0) * log.quantity, 0);
+  const saltLogs = selectedLogs.filter((log) => log.menu_items?.salt_equivalent_g != null);
+  const selectedSalt = saltLogs.reduce((sum, log) => sum + (log.menu_items?.salt_equivalent_g ?? 0) * log.quantity, 0);
+  const calorieTarget = profile?.target_calories || 2000;
   const proteinTarget = profile?.target_protein ?? 60;
+  const caloriesAfterProtein = Math.max(0, calorieTarget - proteinTarget * 4);
+  const fatTarget = Math.floor(Math.min(calorieTarget * 0.2, caloriesAfterProtein) / 9);
+  const carbsTarget = Math.round((caloriesAfterProtein - fatTarget * 9) / 4);
+  const saltLimit = getSaltTarget(profile?.age, profile?.nutrition_reference_sex);
+  const saltIncomplete = saltLogs.length < selectedLogs.length;
 
   const dayNames = ['月', '火', '水', '木', '金', '土', '日'];
   const today = formatDate(new Date());
@@ -147,71 +203,36 @@ export default function LogPage() {
         </div>
       </div>
 
-      {/* Day summary */}
-      <div className="grid grid-cols-2 gap-3 mt-4">
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-          <div className="flex items-center gap-2 mb-2">
-            <Flame className="w-4 h-4 text-orange-500" />
-            <span className="text-sm text-gray-500">カロリー</span>
-          </div>
-          <div className="text-2xl font-bold text-gray-900">{selectedCalories}</div>
-          <div className="text-xs text-gray-400">/ {calorieTarget} kcal</div>
-          <div className="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-orange-400 rounded-full transition-all"
-              style={{ width: `${Math.min(100, (selectedCalories / calorieTarget) * 100)}%` }}
-            />
-          </div>
-          <div className="text-xs text-gray-500 mt-1">
-            {Math.round((selectedCalories / calorieTarget) * 100)}%
-          </div>
+      <section className="mt-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm" aria-label="日別の栄養摂取量">
+        <h3 className="mb-3 text-sm font-semibold text-gray-900">栄養摂取量</h3>
+        <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
+          <NutrientProgress label="カロリー" amount={selectedCalories} target={calorieTarget} barColor="bg-orange-500" unit="kcal" wide />
+          <NutrientProgress label="タンパク質" amount={selectedProtein} target={proteinTarget} barColor="bg-rose-500" />
+          <NutrientProgress label="脂質" amount={selectedFat} target={fatTarget} barColor="bg-amber-500" />
+          <NutrientProgress label="炭水化物" amount={selectedCarbs} target={carbsTarget} barColor="bg-sky-500" />
+          <NutrientProgress
+            label="食塩相当量"
+            amount={saltIncomplete && saltLogs.length === 0 ? null : selectedSalt}
+            target={saltLimit}
+            barColor="bg-violet-500"
+            upperLimit
+            partial={saltIncomplete}
+            wide
+          />
         </div>
-
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-          <div className="flex items-center gap-2 mb-2">
-            <Dumbbell className="w-4 h-4 text-blue-500" />
-            <span className="text-sm text-gray-500">タンパク質</span>
-          </div>
-          <div className="text-2xl font-bold text-gray-900">{selectedProtein.toFixed(1)}</div>
-          <div className="text-xs text-gray-400">/ {proteinTarget} g</div>
-          <div className="mt-2 h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-blue-400 rounded-full transition-all"
-              style={{ width: `${Math.min(100, (selectedProtein / proteinTarget) * 100)}%` }}
-            />
-          </div>
-          <div className="text-xs text-gray-500 mt-1">
-            {Math.round((selectedProtein / proteinTarget) * 100)}%
-          </div>
-        </div>
-      </div>
+        {saltLimit === null && (
+          <p className="mt-2 text-xs text-gray-600">
+            プロフィールで12歳以上の年齢と栄養基準に用いる性別を設定すると、食塩の目標量が表示されます。
+          </p>
+        )}
+        {saltIncomplete && (
+          <p className="mt-2 text-xs text-gray-600">
+            食塩相当量は {selectedLogs.length} 品中 {saltLogs.length} 品に登録されています。
+          </p>
+        )}
+      </section>
 
       {/* Weekly trend */}
-      <div className="grid grid-cols-2 gap-3 mt-3">
-  <div className="rounded-2xl border border-gray-100 bg-white p-4">
-    <p className="text-sm text-gray-600">脂質</p>
-    <p className="text-xl font-bold">{selectedFat.toFixed(1)} g</p>
-  </div>
-
-  <div className="rounded-2xl border border-gray-100 bg-white p-4">
-    <p className="text-sm text-gray-600">炭水化物</p>
-    <p className="text-xl font-bold">{selectedCarbs.toFixed(1)} g</p>
-  </div>
-
-  <div className="col-span-2 rounded-2xl border border-gray-100 bg-white p-4">
-    <p className="text-sm text-gray-600">食塩相当量</p>
-    <p className="text-xl font-bold">
-      {selectedLogs.length > 0 && saltLogs.length === 0
-        ? '未登録'
-        : `${selectedSalt.toFixed(1)} g`}
-    </p>
-    {saltLogs.length > 0 && saltLogs.length < selectedLogs.length && (
-      <p className="text-xs text-gray-500">
-        登録済みの {saltLogs.length} / {selectedLogs.length} 品の合計
-      </p>
-    )}
-  </div>
-</div>
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mt-4">
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="w-4 h-4 text-emerald-600" />

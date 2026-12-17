@@ -3,12 +3,15 @@ export type Goal = 'lose_weight' | 'gain_muscle' | 'maintain' | 'focus';
 export type Category = '主食' | '主菜' | '副菜' | '汁物' | 'デザート' | '飲み物' | 'その他';
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
+export type NutritionReferenceSex = 'male' | 'female';
+
 export interface Profile {
   id: string;
   full_name: string;
   height_cm: number | null;
   weight_kg: number | null;
   age: number | null;
+  nutrition_reference_sex?: NutritionReferenceSex | null;
   activity_level: ActivityLevel;
   goal: Goal;
   target_calories: number;

@@ -30,6 +30,7 @@ export default function ProfilePage() {
     height_cm: String(profile?.height_cm ?? ''),
     weight_kg: String(profile?.weight_kg ?? ''),
     age: String(profile?.age ?? ''),
+    nutrition_reference_sex: profile?.nutrition_reference_sex ?? '',
     activity_level: (profile?.activity_level ?? 'moderate') as ActivityLevel,
     goal: (profile?.goal ?? 'maintain') as Goal,
     target_calories: String(profile?.target_calories ?? 2000),
@@ -50,6 +51,7 @@ export default function ProfilePage() {
       height_cm: parseFloat(form.height_cm) || null,
       weight_kg: parseFloat(form.weight_kg) || null,
       age: parseInt(form.age) || null,
+      nutrition_reference_sex: form.nutrition_reference_sex || null,
       activity_level: form.activity_level,
       goal: form.goal,
       target_calories: parseInt(form.target_calories) || 2000,
@@ -166,6 +168,20 @@ export default function ProfilePage() {
               </div>
             ))}
           </div>
+
+          <label className="block text-sm text-gray-700">
+            栄養基準に用いる性別
+            <select
+            disabled={!editing}
+              value={form.nutrition_reference_sex}
+              onChange={(e) => update('nutrition_reference_sex', e.target.value)}
+              className="mt-1 block w-full rounded-xl border border-gray-200 px-3 py-2"
+            >
+              <option value="">未選択</option>
+              <option value="male">男性</option>
+              <option value="female">女性</option>
+            </select>
+          </label>
 
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">活動レベル</label>
