@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import type { MenuItem, AiAdvice } from '../types/database';
+import { mealLabels } from '../lib/mealPlan';
+import type { MenuItem, AiAdvice, MealType } from '../types/database';
 import { Search, ShoppingCart, X, Sparkles, Loader2, CheckCircle, MapPin } from 'lucide-react';
 import NutritionBar from '../components/NutritionBar';
 import AiAdviceCard from '../components/AiAdviceCard';
@@ -19,6 +20,8 @@ export default function MenuPage() {
   const [advice, setAdvice] = useState<AiAdvice | null>(null);
   const [loadingMenu, setLoadingMenu] = useState(true);
   const [loadingAdvice, setLoadingAdvice] = useState(false);
+  const [mealType, setMealType] = useState<MealType>('lunch');
+  const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -89,17 +92,22 @@ export default function MenuPage() {
   async function saveToLog() {
     if (!supabase || !user || cart.length === 0) return;
     setSaving(true);
-    await supabase.from('meal_logs').insert(
+    setSaveError(false);
+    const { error } = await supabase.from('meal_logs').insert(
       cart.map((item) => ({
         user_id: user.id,
         menu_item_id: item.id,
         quantity: 1,
-        meal_type: 'lunch',
+        meal_type: mealType,
         logged_at: new Date().toISOString(),
         ai_advice: advice,
       }))
     );
     setSaving(false);
+    if (error) {
+      setSaveError(true);
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }
@@ -225,6 +233,13 @@ export default function MenuPage() {
               </button>
             </div>
 
+            <label className="mb-3 flex items-center gap-2 text-xs text-gray-700">
+              食事区分
+              <select value={mealType} disabled={saving} onChange={(event) => setMealType(event.target.value as MealType)} className="rounded-lg border border-gray-200 px-2 py-1">
+                {Object.entries(mealLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            {saveError && <p role="alert" className="mb-2 text-xs text-red-700">食事を記録できませんでした。</p>}
             <div className="flex gap-2">
               <button
                 onClick={getAdvice}

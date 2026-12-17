@@ -1,8 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
+import ManualMealForm from '../components/ManualMealForm';
+import MealSuggestions from '../components/MealSuggestions';
+import { loggedFood, mealLabels } from '../lib/mealPlan';
+import DailyMealReview from '../components/DailyMealReview';
 import { getSaltTarget } from '../lib/saltTarget';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import type { MealLog } from '../types/database';
+import type { ManualFood, MealLog, MealType, MenuItem } from '../types/database';
 import { Calendar, TrendingUp, ChevronLeft, ChevronRight, Trash2, Loader2 } from 'lucide-react';
 
 function formatDate(d: Date) {
@@ -93,15 +97,33 @@ export default function LogPage() {
 
   async function deleteLog(id: string) {
     if (!supabase) return;
-    await supabase.from('meal_logs').delete().eq('id', id);
+    const { error } = await supabase.from('meal_logs').delete().eq('id', id);
+    if (error) return;
     setLogs((l) => l.filter((x) => x.id !== id));
+  }
+
+  async function recordMeal(mealType: MealType, food: ManualFood | null, item: MenuItem | null) {
+    if (!supabase || !user) return false;
+    const loggedAt = selectedDate === formatDate(new Date())
+      ? new Date() : new Date(selectedDate + 'T12:00:00');
+    const { data, error } = await supabase.from('meal_logs').insert({
+      user_id: user.id,
+      meal_type: mealType,
+      menu_item_id: item?.id ?? null,
+      manual_food: food,
+      quantity: 1,
+      logged_at: loggedAt.toISOString(),
+    }).select('*, menu_items(*)').single();
+    if (error || !data) return false;
+    setLogs((previous) => [data as MealLog, ...previous].sort((a, b) => b.logged_at.localeCompare(a.logged_at)));
+    return true;
   }
 
   // Weekly data
   const weekDays = useMemo(() => {
     const today = new Date();
     const startOfWeek = new Date(today);
-    startOfWeek.setDate(today.getDate() - today.getDay() + 1 + weekOffset * 7);
+    startOfWeek.setDate(today.getDate() - (today.getDay() + 6) % 7 + weekOffset * 7);
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(startOfWeek);
       d.setDate(startOfWeek.getDate() + i);
@@ -113,18 +135,21 @@ export default function LogPage() {
     return weekDays.map((day) => {
       const dateStr = formatDate(day);
       const dayLogs = logs.filter((l) => formatDate(new Date(l.logged_at)) === dateStr);
-      const calories = dayLogs.reduce((s, l) => s + (l.menu_items?.calories ?? 0) * l.quantity, 0);
+      const calories = dayLogs.reduce((s, l) => s + (loggedFood(l)?.calories ?? 0) * l.quantity, 0);
       return { date: dateStr, day, calories, count: dayLogs.length };
     });
   }, [logs, weekDays]);
 
-  const selectedLogs = logs.filter((log) => formatDate(new Date(log.logged_at)) === selectedDate);
-  const selectedCalories = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.calories ?? 0) * log.quantity, 0);
-  const selectedProtein = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.protein_g ?? 0) * log.quantity, 0);
-  const selectedFat = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.fat_g ?? 0) * log.quantity, 0);
-  const selectedCarbs = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.carbs_g ?? 0) * log.quantity, 0);
-  const saltLogs = selectedLogs.filter((log) => log.menu_items?.salt_equivalent_g != null);
-  const selectedSalt = saltLogs.reduce((sum, log) => sum + (log.menu_items?.salt_equivalent_g ?? 0) * log.quantity, 0);
+  const selectedLogs = useMemo(
+    () => logs.filter((log) => formatDate(new Date(log.logged_at)) === selectedDate),
+    [logs, selectedDate],
+  );
+  const selectedCalories = selectedLogs.reduce((sum, log) => sum + (loggedFood(log)?.calories ?? 0) * log.quantity, 0);
+  const selectedProtein = selectedLogs.reduce((sum, log) => sum + (loggedFood(log)?.protein_g ?? 0) * log.quantity, 0);
+  const selectedFat = selectedLogs.reduce((sum, log) => sum + (loggedFood(log)?.fat_g ?? 0) * log.quantity, 0);
+  const selectedCarbs = selectedLogs.reduce((sum, log) => sum + (loggedFood(log)?.carbs_g ?? 0) * log.quantity, 0);
+  const saltLogs = selectedLogs.filter((log) => loggedFood(log)?.salt_equivalent_g != null);
+  const selectedSalt = saltLogs.reduce((sum, log) => sum + (loggedFood(log)?.salt_equivalent_g ?? 0) * log.quantity, 0);
   const calorieTarget = profile?.target_calories || 2000;
   const proteinTarget = profile?.target_protein ?? 60;
   const caloriesAfterProtein = Math.max(0, calorieTarget - proteinTarget * 4);
@@ -203,6 +228,18 @@ export default function LogPage() {
         </div>
       </div>
 
+      {selectedDate <= today && (
+        <ManualMealForm key={selectedDate} onSave={(food, meal) => recordMeal(meal, food, null)} />
+      )}
+      {selectedDate === today && (
+        <MealSuggestions
+          logs={selectedLogs}
+          targets={{ calories: calorieTarget, protein_g: proteinTarget, fat_g: fatTarget, carbs_g: carbsTarget }}
+          saltLimit={saltLimit}
+          onRecord={(item, meal) => recordMeal(meal, null, item)}
+        />
+      )}
+
       <section className="mt-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm" aria-label="日別の栄養摂取量">
         <h3 className="mb-3 text-sm font-semibold text-gray-900">栄養摂取量</h3>
         <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
@@ -231,6 +268,21 @@ export default function LogPage() {
           </p>
         )}
       </section>
+
+      {selectedLogs.length > 0 && (
+        <DailyMealReview
+          key={selectedDate}
+          nutrients={[
+            { label: 'カロリー', amount: selectedCalories, target: calorieTarget, unit: 'kcal' },
+            { label: 'タンパク質', amount: selectedProtein, target: proteinTarget, unit: 'g' },
+            { label: '脂質', amount: selectedFat, target: fatTarget, unit: 'g' },
+            { label: '炭水化物', amount: selectedCarbs, target: carbsTarget, unit: 'g' },
+          ]}
+          saltAmount={selectedSalt}
+          saltLimit={saltLimit}
+          saltComplete={!saltIncomplete}
+        />
+      )}
 
       {/* Weekly trend */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mt-4">
@@ -274,10 +326,11 @@ export default function LogPage() {
             {selectedLogs.map((log) => (
               <div key={log.id} className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100 flex items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-gray-900 text-sm truncate">{log.menu_items?.name}</p>
+                  <p className="font-medium text-gray-900 text-sm truncate">{loggedFood(log)?.name ?? '食品情報なし'}</p>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-xs text-emerald-600 font-semibold">{log.menu_items?.calories}kcal</span>
-                    <span className="text-xs text-gray-400">P: {log.menu_items?.protein_g}g</span>
+                    <span className="text-xs font-semibold text-gray-600">{mealLabels[log.meal_type ?? 'lunch']}</span>
+                    <span className="text-xs text-emerald-600 font-semibold">{loggedFood(log)?.calories}kcal</span>
+                    <span className="text-xs text-gray-400">P: {loggedFood(log)?.protein_g}g</span>
                     <span className="text-xs text-gray-400">
                       {new Date(log.logged_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
                     </span>

@@ -37,10 +37,13 @@ export interface MenuItem {
   created_at: string;
 }
 
+export type ManualFood = Pick<MenuItem, 'name' | 'calories' | 'protein_g' | 'fat_g' | 'carbs_g' | 'salt_equivalent_g'>;
+
 export interface MealLog {
   id: string;
   user_id: string;
-  menu_item_id: string;
+  menu_item_id: string | null;
+  manual_food?: ManualFood | null;
   quantity: number;
   meal_type: MealType;
   logged_at: string;
