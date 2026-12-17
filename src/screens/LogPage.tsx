@@ -259,7 +259,9 @@ export default function LogPage() {
 
       {selectedLogs.length > 0 && (
         <DailyMealReview
-          key={selectedDate}
+          key={`${selectedDate}:${selectedLogs.map((log) => log.id).join(',')}`}
+          logs={selectedLogs}
+          targets={{ calories: calorieTarget, protein_g: proteinTarget, fat_g: fatTarget, carbs_g: carbsTarget }}
           nutrients={[
             { label: 'カロリー', amount: selectedCalories, target: calorieTarget, unit: 'kcal' },
             { label: 'タンパク質', amount: selectedProtein, target: proteinTarget, unit: 'g' },
