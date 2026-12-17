@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import type { MenuItem, AiAdvice } from '../types/database';
 import { Search, ShoppingCart, X, Sparkles, Loader2, CheckCircle, MapPin } from 'lucide-react';
 import NutritionBar from '../components/NutritionBar';
+import { requestMealAdvice } from '../lib/mealAdvice';
 import AiAdviceCard from '../components/AiAdviceCard';
 
 const LOCATIONS = ['第1食堂', '第2食堂', 'カフェ', '売店'];
@@ -17,6 +18,7 @@ export default function MenuPage() {
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<MenuItem[]>([]);
   const [advice, setAdvice] = useState<AiAdvice | null>(null);
+  const [adviceError, setAdviceError] = useState('');
   const [loadingMenu, setLoadingMenu] = useState(true);
   const [loadingAdvice, setLoadingAdvice] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -26,6 +28,7 @@ export default function MenuPage() {
     fetchMenu();
     setCart([]);
     setAdvice(null);
+    setAdviceError('');
   }, [location]);
 
   async function fetchMenu() {
@@ -55,6 +58,7 @@ export default function MenuPage() {
       c.find((i) => i.id === item.id) ? c.filter((i) => i.id !== item.id) : [...c, item]
     );
     setAdvice(null);
+    setAdviceError('');
     setSaved(false);
   }
 
@@ -62,25 +66,17 @@ export default function MenuPage() {
   const cartProtein = cart.reduce((s, i) => s + i.protein_g, 0);
 
   async function getAdvice() {
-    if (!supabase || !profile || cart.length === 0) return;
+    if (!profile || cart.length === 0 || loadingAdvice) return;
     setLoadingAdvice(true);
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string;
-    const { data: { session } } = await supabase.auth.getSession();
-
-    const res = await fetch(`${supabaseUrl}/functions/v1/ai-advice`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${session?.access_token ?? supabaseKey}`,
-        'Apikey': supabaseKey,
-      },
-      body: JSON.stringify({ selectedItems: cart, profile }),
-    });
-
-    const data = await res.json();
-    setAdvice(data);
-    setLoadingAdvice(false);
+    setAdvice(null);
+    setAdviceError('');
+    try {
+      setAdvice(await requestMealAdvice(cart, profile));
+    } catch (error) {
+      setAdviceError(error instanceof Error ? error.message : 'AIの評価を取得できませんでした。');
+    } finally {
+      setLoadingAdvice(false);
+    }
   }
 
   async function saveToLog() {
@@ -217,7 +213,7 @@ export default function MenuPage() {
                 <span className="text-emerald-600 font-bold">{cartCalories}kcal</span>
                 <span className="text-gray-500 text-xs">P: {cartProtein.toFixed(1)}g</span>
               </div>
-              <button onClick={() => { setCart([]); setAdvice(null); }} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => { setCart([]); setAdvice(null); setAdviceError(''); }} className="text-gray-400 hover:text-gray-600">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -245,6 +241,7 @@ export default function MenuPage() {
               </button>
             </div>
 
+            {adviceError && <p role="alert" className="mt-2 text-sm text-red-700">{adviceError}</p>}
             {advice && <AiAdviceCard advice={advice} />}
           </div>
         </div>

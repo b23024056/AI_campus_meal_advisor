@@ -166,9 +166,19 @@ ${itemsText}
 
     const parsed = await generateJson("食事の栄養バランスを評価し、日本語の助言をJSONで返してください。", prompt, 750);
 
+    if (typeof parsed?.score !== "number" || !Number.isFinite(parsed.score) || parsed.score < 0 || parsed.score > 100
+      || typeof parsed.summary !== "string" || !parsed.summary.trim()) {
+      return Response.json({ error: "Invalid AI meal evaluation" }, { status: 502, headers: corsHeaders });
+    }
+    const suggestions = Array.isArray(parsed.suggestions)
+      ? parsed.suggestions.filter((item: unknown) => typeof item === "string").slice(0, 3)
+      : [];
+
     return new Response(
       JSON.stringify({
-        ...parsed,
+        score: parsed.score,
+        summary: parsed.summary,
+        suggestions,
         goal_match: goalLabel,
         nutrients: { totalCalories, totalProtein, totalFat, totalCarbs },
       }),

@@ -1,3 +1,4 @@
+import { isMealAdvice } from '../lib/mealAdvice';
 import type { AiAdvice } from '../types/database';
 import { Sparkles, TrendingUp, Lightbulb } from 'lucide-react';
 
@@ -32,6 +33,10 @@ function ScoreRing({ score }: { score: number }) {
 }
 
 export default function AiAdviceCard({ advice }: Props) {
+  if (!isMealAdvice(advice)) {
+    return <p role="alert" className="mt-3 text-sm text-gray-600">この評価の点数を表示できません。</p>;
+  }
+
   return (
     <div className="mt-3 bg-gradient-to-br from-emerald-50 to-teal-50 rounded-xl p-4 border border-emerald-100">
       <div className="flex items-center gap-2 mb-3">
