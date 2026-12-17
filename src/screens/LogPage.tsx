@@ -1,12 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import ManualMealForm from '../components/ManualMealForm';
-import MealSuggestions from '../components/MealSuggestions';
-import { loggedFood, mealLabels } from '../lib/mealPlan';
+import { getNutritionTargets, loggedFood, mealLabels } from '../lib/mealPlan';
 import DailyMealReview from '../components/DailyMealReview';
 import { getSaltTarget } from '../lib/saltTarget';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import type { ManualFood, MealLog, MealType, MenuItem } from '../types/database';
+import type { ManualFood, MealLog, MealType } from '../types/database';
 import { Calendar, TrendingUp, ChevronLeft, ChevronRight, Trash2, Loader2 } from 'lucide-react';
 
 function formatDate(d: Date) {
@@ -102,14 +101,14 @@ export default function LogPage() {
     setLogs((l) => l.filter((x) => x.id !== id));
   }
 
-  async function recordMeal(mealType: MealType, food: ManualFood | null, item: MenuItem | null) {
+  async function recordMeal(food: ManualFood, mealType: MealType) {
     if (!supabase || !user) return false;
     const loggedAt = selectedDate === formatDate(new Date())
       ? new Date() : new Date(selectedDate + 'T12:00:00');
     const { data, error } = await supabase.from('meal_logs').insert({
       user_id: user.id,
       meal_type: mealType,
-      menu_item_id: item?.id ?? null,
+      menu_item_id: null,
       manual_food: food,
       quantity: 1,
       logged_at: loggedAt.toISOString(),
@@ -150,11 +149,9 @@ export default function LogPage() {
   const selectedCarbs = selectedLogs.reduce((sum, log) => sum + (loggedFood(log)?.carbs_g ?? 0) * log.quantity, 0);
   const saltLogs = selectedLogs.filter((log) => loggedFood(log)?.salt_equivalent_g != null);
   const selectedSalt = saltLogs.reduce((sum, log) => sum + (loggedFood(log)?.salt_equivalent_g ?? 0) * log.quantity, 0);
-  const calorieTarget = profile?.target_calories || 2000;
-  const proteinTarget = profile?.target_protein ?? 60;
-  const caloriesAfterProtein = Math.max(0, calorieTarget - proteinTarget * 4);
-  const fatTarget = Math.floor(Math.min(calorieTarget * 0.2, caloriesAfterProtein) / 9);
-  const carbsTarget = Math.round((caloriesAfterProtein - fatTarget * 9) / 4);
+  const {
+    calories: calorieTarget, protein_g: proteinTarget, fat_g: fatTarget, carbs_g: carbsTarget,
+  } = getNutritionTargets(profile);
   const saltLimit = getSaltTarget(profile?.age, profile?.nutrition_reference_sex);
   const saltIncomplete = saltLogs.length < selectedLogs.length;
 
@@ -229,17 +226,8 @@ export default function LogPage() {
       </div>
 
       {selectedDate <= today && (
-        <ManualMealForm key={selectedDate} onSave={(food, meal) => recordMeal(meal, food, null)} />
+        <ManualMealForm key={selectedDate} onSave={recordMeal} />
       )}
-      {selectedDate === today && (
-        <MealSuggestions
-          logs={selectedLogs}
-          targets={{ calories: calorieTarget, protein_g: proteinTarget, fat_g: fatTarget, carbs_g: carbsTarget }}
-          saltLimit={saltLimit}
-          onRecord={(item, meal) => recordMeal(meal, null, item)}
-        />
-      )}
-
       <section className="mt-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm" aria-label="日別の栄養摂取量">
         <h3 className="mb-3 text-sm font-semibold text-gray-900">栄養摂取量</h3>
         <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { mealLabels } from '../lib/mealPlan';
 import type { MenuItem, AiAdvice, MealType } from '../types/database';
 import { Search, ShoppingCart, X, Sparkles, Loader2, CheckCircle, MapPin } from 'lucide-react';
+import MealSuggestions from '../components/MealSuggestions';
 import NutritionBar from '../components/NutritionBar';
 import AiAdviceCard from '../components/AiAdviceCard';
 
@@ -24,6 +25,7 @@ export default function MenuPage() {
   const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [logRevision, setLogRevision] = useState(0);
 
   useEffect(() => {
     setCart([]);
@@ -108,6 +110,7 @@ export default function MenuPage() {
       setSaveError(true);
       return;
     }
+    setLogRevision((value) => value + 1);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   }
@@ -145,23 +148,31 @@ export default function MenuPage() {
               className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-400"
             />
           </div>
+        </div>
+      </div>
 
-          {/* Category filter */}
-          <div className="flex gap-1.5 overflow-x-auto pb-3 scrollbar-none">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setCategory(cat)}
-                className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                  category === cat
-                    ? 'bg-teal-100 text-teal-700 border border-teal-300'
-                    : 'bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
+      {user && profile && (
+        <div className="px-4 pb-3 pt-3">
+          <MealSuggestions key={`${user.id}:${logRevision}`} />
+        </div>
+      )}
+
+      <div className="px-4">
+        {/* Category filter */}
+        <div className="flex gap-1.5 overflow-x-auto pb-3 scrollbar-none">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setCategory(cat)}
+              className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                category === cat
+                  ? 'bg-teal-100 text-teal-700 border border-teal-300'
+                  : 'bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
         </div>
       </div>
 

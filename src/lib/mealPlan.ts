@@ -1,4 +1,4 @@
-import type { MealLog, MealType, MenuItem } from '../types/database';
+import type { MealLog, MealType, MenuItem, Profile } from '../types/database';
 
 export const mealLabels: Record<MealType, string> = {
   breakfast: '朝食',
@@ -9,7 +9,21 @@ export const mealLabels: Record<MealType, string> = {
 
 export const nutrientKeys = ['calories', 'protein_g', 'fat_g', 'carbs_g'] as const;
 export type NutrientTotals = Record<(typeof nutrientKeys)[number], number>;
-export type SuggestedMeal = 'lunch' | 'dinner';
+export const suggestedMeals = ['breakfast', 'lunch', 'dinner'] as const;
+export type SuggestedMeal = (typeof suggestedMeals)[number];
+
+export function getNutritionTargets(profile: Profile | null): NutrientTotals {
+  const calories = profile?.target_calories || 2000;
+  const protein = profile?.target_protein ?? 60;
+  const afterProtein = Math.max(0, calories - protein * 4);
+  const fat = Math.floor(Math.min(calories * 0.2, afterProtein) / 9);
+  return {
+    calories,
+    protein_g: protein,
+    fat_g: fat,
+    carbs_g: Math.round((afterProtein - fat * 9) / 4),
+  };
+}
 
 export function loggedFood(log: MealLog) {
   return log.manual_food ?? log.menu_items;
@@ -17,7 +31,7 @@ export function loggedFood(log: MealLog) {
 
 export function mealsBeforeSuggestion(logs: MealLog[], meal: SuggestedMeal) {
   return logs.filter(({ meal_type }) =>
-    meal_type === 'breakfast' || meal_type === 'snack' || (meal === 'dinner' && meal_type === 'lunch')
+    meal_type === 'snack' || (meal !== 'breakfast' && meal_type === 'breakfast') || (meal === 'dinner' && meal_type === 'lunch')
   );
 }
 
@@ -28,7 +42,7 @@ export function rankMenu(
   meal: SuggestedMeal,
   remainingSalt: number | null,
 ) {
-  const portions = meal === 'lunch' ? 2 : 1;
+  const portions = suggestedMeals.length - suggestedMeals.indexOf(meal);
   return menu.filter((item) => item.available).map((item) => {
     const nutrientScore = nutrientKeys.reduce((score, key) => {
       const desired = remaining[key] / portions;

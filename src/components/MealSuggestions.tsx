@@ -1,28 +1,39 @@
 import { useState } from 'react';
-import { loggedFood, mealLabels, mealsBeforeSuggestion, rankMenu } from '../lib/mealPlan';
-import type { NutrientTotals, SuggestedMeal } from '../lib/mealPlan';
+import { getNutritionTargets, loggedFood, mealLabels, mealsBeforeSuggestion, rankMenu, suggestedMeals } from '../lib/mealPlan';
+import type { SuggestedMeal } from '../lib/mealPlan';
+import { useAuth } from '../context/AuthContext';
+import { getSaltTarget } from '../lib/saltTarget';
 import { supabase } from '../lib/supabase';
 import type { MealLog, MenuItem } from '../types/database';
 
-interface Props {
-  logs: MealLog[];
-  targets: NutrientTotals;
-  saltLimit: number | null;
-  onRecord: (item: MenuItem, meal: SuggestedMeal) => Promise<boolean>;
-}
-
-export default function MealSuggestions({ logs, targets, saltLimit, onRecord }: Props) {
-  const [result, setResult] = useState<{ meal: SuggestedMeal; choices: MenuItem[]; ai: boolean; logs: MealLog[] }>();
+export default function MealSuggestions() {
+  const { user, profile } = useAuth();
+  const [result, setResult] = useState<{ meal: SuggestedMeal; choices: MenuItem[]; ai: boolean }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
   async function suggest(meal: SuggestedMeal) {
-    if (!supabase || busy) return;
+    if (!supabase || !user || busy) return;
     setBusy(true);
     setResult(undefined);
     setMessage('');
     try {
-      const consumed = mealsBeforeSuggestion(logs, meal).reduce((total, log) => {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      const { data: logs, error: logError } = await supabase.from('meal_logs')
+        .select('*, menu_items(*)')
+        .eq('user_id', user.id)
+        .gte('logged_at', start.toISOString())
+        .lt('logged_at', end.toISOString());
+      if (logError) {
+        setMessage('今日の食事記録を取得できませんでした。');
+        return;
+      }
+      const targets = getNutritionTargets(profile);
+      const saltLimit = getSaltTarget(profile?.age, profile?.nutrition_reference_sex);
+      const consumed = mealsBeforeSuggestion((logs as MealLog[]) ?? [], meal).reduce((total, log) => {
         const food = loggedFood(log);
         const salt = food?.salt_equivalent_g;
         return {
@@ -66,7 +77,7 @@ export default function MealSuggestions({ logs, targets, saltLimit, onRecord }: 
       const ids: unknown[] = Array.isArray(ranked?.ids) ? ranked.ids : [];
       const chosen = [...new Set(ids)].flatMap((id) => candidates.filter((item) => item.id === id));
       const choices = [...chosen, ...candidates.filter((item) => !chosen.includes(item))].slice(0, 3);
-      setResult({ meal, choices, ai: chosen.length > 0, logs });
+      setResult({ meal, choices, ai: chosen.length > 0 });
     } catch {
       setMessage('メニューを取得できませんでした。もう一度お試しください。');
     } finally {
@@ -75,10 +86,17 @@ export default function MealSuggestions({ logs, targets, saltLimit, onRecord }: 
   }
 
   async function record(item: MenuItem, meal: SuggestedMeal) {
-    if (busy) return;
+    if (!supabase || !user || busy) return;
     setBusy(true);
     try {
-      const saved = await onRecord(item, meal);
+      const { error } = await supabase.from('meal_logs').insert({
+        user_id: user.id,
+        menu_item_id: item.id,
+        quantity: 1,
+        meal_type: meal,
+        logged_at: new Date().toISOString(),
+      });
+      const saved = !error;
       setMessage(saved ? `${mealLabels[meal]}として記録しました。` : '記録できませんでした。');
       if (saved) setResult(undefined);
     } catch {
@@ -89,14 +107,17 @@ export default function MealSuggestions({ logs, targets, saltLimit, onRecord }: 
   }
 
   return (
-    <section className="mt-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+    <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
       <h3 className="text-sm font-semibold text-gray-900">次の食事の提案</h3>
-      <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => suggest('lunch')} className="rounded-lg border border-emerald-600 px-3 py-2 text-sm text-emerald-800 disabled:opacity-50">昼食を提案</button>
-        <button type="button" disabled={busy} onClick={() => suggest('dinner')} className="rounded-lg border border-emerald-600 px-3 py-2 text-sm text-emerald-800 disabled:opacity-50">夕食を提案</button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {suggestedMeals.map((meal) => (
+          <button key={meal} type="button" disabled={busy} onClick={() => suggest(meal)} className="rounded-lg border border-emerald-600 px-3 py-2 text-sm text-emerald-800 disabled:opacity-50">
+            {mealLabels[meal]}を提案
+          </button>
+        ))}
       </div>
       <div role="status" className="mt-2 text-xs text-gray-600">{busy ? '処理中…' : message}</div>
-      {result && result.logs === logs && (
+      {result && (
         <>
           <p className="mt-2 text-xs text-gray-600">
             {mealLabels[result.meal]}の候補 · {result.ai ? 'AIによる選択' : '栄養量による選択'}
