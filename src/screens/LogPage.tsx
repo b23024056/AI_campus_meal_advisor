@@ -69,6 +69,11 @@ export default function LogPage() {
   const selectedLogs = logs.filter((l) => l.logged_at.startsWith(selectedDate));
   const selectedCalories = selectedLogs.reduce((s, l) => s + (l.menu_items?.calories ?? 0), 0);
   const selectedProtein = selectedLogs.reduce((s, l) => s + (l.menu_items?.protein_g ?? 0), 0);
+  const selectedFat = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.fat_g ?? 0) * log.quantity,0,);
+  const selectedCarbs = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.carbs_g ?? 0) * log.quantity,0,);
+  const selectedSugar = selectedLogs.reduce((sum, log) => sum + (log.menu_items?.sugar_g ?? 0) * log.quantity,0,);
+  const saltLogs = selectedLogs.filter((log) => log.menu_items?.salt_equivalent_g != null,);
+  const selectedSalt = saltLogs.reduce((sum, log) => sum + (log.menu_items?.salt_equivalent_g ?? 0) * log.quantity,0,);
   const calorieTarget = profile?.target_calories ?? 2000;
   const proteinTarget = profile?.target_protein ?? 60;
 
@@ -182,6 +187,31 @@ export default function LogPage() {
       </div>
 
       {/* Weekly trend */}
+      <div className="grid grid-cols-2 gap-3 mt-3">
+  <div className="rounded-2xl border border-gray-100 bg-white p-4">
+    <p className="text-sm text-gray-600">脂質</p>
+    <p className="text-xl font-bold">{selectedFat.toFixed(1)} g</p>
+  </div>
+
+  <div className="rounded-2xl border border-gray-100 bg-white p-4">
+    <p className="text-sm text-gray-600">炭水化物</p>
+    <p className="text-xl font-bold">{selectedCarbs.toFixed(1)} g</p>
+  </div>
+
+  <div className="col-span-2 rounded-2xl border border-gray-100 bg-white p-4">
+    <p className="text-sm text-gray-600">食塩相当量</p>
+    <p className="text-xl font-bold">
+      {selectedLogs.length > 0 && saltLogs.length === 0
+        ? '未登録'
+        : `${selectedSalt.toFixed(1)} g`}
+    </p>
+    {saltLogs.length > 0 && saltLogs.length < selectedLogs.length && (
+      <p className="text-xs text-gray-500">
+        登録済みの {saltLogs.length} / {selectedLogs.length} 品の合計
+      </p>
+    )}
+  </div>
+</div>
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mt-4">
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="w-4 h-4 text-emerald-600" />

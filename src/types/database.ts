@@ -27,6 +27,7 @@ export interface MenuItem {
   protein_g: number;
   fat_g: number;
   carbs_g: number;
+  salt_equivalent_g?: number | null;
   price_yen: number;
   available: boolean;
   image_url: string;
