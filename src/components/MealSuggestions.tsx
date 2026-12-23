@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { getNutritionTargets, loggedFood, mealLabels, mealsBeforeSuggestion, nutrientKeys, menuLocationLabel, rankMenu, suggestedMeals } from '../lib/mealPlan';
 import type { SuggestedMeal } from '../lib/mealPlan';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +10,7 @@ import type { MealLog, MenuItem } from '../types/database';
 export default function MealSuggestions() {
   const { user, profile } = useAuth();
   const [result, setResult] = useState<{ meal: SuggestedMeal; choices: MenuItem[]; ai: boolean; partial: boolean }>();
+  const previousChoices = useRef<Partial<Record<SuggestedMeal, Set<string>>>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -54,7 +56,13 @@ export default function MealSuggestions() {
       const { data, error } = await supabase.from('menu_items').select('*').eq('available', true);
       if (error) throw error;
 
-      const candidates = rankMenu(data ?? [], remaining, targets, meal, remainingSalt);
+      const menu: MenuItem[] = data ?? [];
+      const previousIds = previousChoices.current[meal];
+      const fresh = rankMenu(menu.filter((item) => !previousIds?.has(item.id)), remaining, targets, meal, remainingSalt);
+      const repeats = fresh.length < 3 && previousIds
+        ? rankMenu(menu.filter((item) => previousIds.has(item.id)), remaining, targets, meal, remainingSalt)
+        : [];
+      const candidates = fresh.length > 0 ? fresh : repeats;
       if (!candidates.length) {
         setMessage('提供中の学内メニューが登録されていません。');
         return;
@@ -73,8 +81,11 @@ export default function MealSuggestions() {
 
       const ids: unknown[] = Array.isArray(ranked?.ids) ? ranked.ids : [];
       const chosen = [...new Set(ids)].flatMap((id) => candidates.filter((item) => item.id === id));
-      const choices = [...chosen, ...candidates.filter((item) => !chosen.includes(item))].slice(0, 3);
-      setResult({ meal, choices, ai: chosen.length > 0, partial: knownNutrients.length < nutrientKeys.length });
+      const choices = [...chosen, ...candidates.filter((item) => !chosen.includes(item))];
+      if (fresh.length > 0) choices.push(...repeats);
+      const displayed = choices.slice(0, 3);
+      previousChoices.current[meal] = new Set(displayed.map((item) => item.id));
+      setResult({ meal, choices: displayed, ai: chosen.length > 0, partial: knownNutrients.length < nutrientKeys.length });
     } catch {
       setMessage('メニューを取得できませんでした。もう一度お試しください。');
     } finally {
@@ -105,7 +116,19 @@ export default function MealSuggestions() {
 
   return (
     <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-      <h3 className="text-sm font-semibold text-gray-900">次の食事の提案</h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="text-sm font-semibold text-gray-900">次の食事の提案</h3>
+        {result && (
+          <button
+            type="button"
+            aria-label="提案を閉じる"
+            onClick={() => { setResult(undefined); setMessage(''); }}
+            className="-mr-1 -mt-1 rounded-md p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {suggestedMeals.map((meal) => (
           <button key={meal} type="button" disabled={busy} onClick={() => suggest(meal)} className="rounded-lg border border-emerald-600 px-3 py-2 text-sm text-emerald-800 disabled:opacity-50">
@@ -113,7 +136,7 @@ export default function MealSuggestions() {
           </button>
         ))}
       </div>
-      <div role="status" className="mt-2 text-xs text-gray-600">{busy ? '処理中…' : message}</div>
+      <div role="status" className={busy || message ? "mt-2 text-xs text-gray-600" : undefined}>{busy ? '処理中…' : message}</div>
       {result && (
         <>
           <p className="mt-2 text-xs text-gray-600">
