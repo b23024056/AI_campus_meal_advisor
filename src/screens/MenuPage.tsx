@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { mealLabels } from '../lib/mealPlan';
@@ -26,6 +26,7 @@ export default function MenuPage() {
   const [mealType, setMealType] = useState<MealType>('lunch');
   const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const saveInFlight = useRef(false);
   const [saved, setSaved] = useState(false);
   const [logRevision, setLogRevision] = useState(0);
 
@@ -55,6 +56,12 @@ export default function MenuPage() {
     };
   }, [location]);
 
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 3000);
+    return () => clearTimeout(timer);
+  }, [saved]);
+
   const filtered = menuItems.filter((item) => {
     const matchCat = category === 'すべて' || item.category === category;
     const matchSearch = item.name.toLowerCase().includes(search.toLowerCase());
@@ -62,6 +69,8 @@ export default function MenuPage() {
   });
 
   function toggleCart(item: MenuItem) {
+    if (saveInFlight.current) return;
+    setSaveError(false);
     setCart((c) =>
       c.find((i) => i.id === item.id) ? c.filter((i) => i.id !== item.id) : [...c, item]
     );
@@ -88,27 +97,38 @@ export default function MenuPage() {
   }
 
   async function saveToLog() {
-    if (!supabase || !user || cart.length === 0) return;
+    if (!supabase || !user || cart.length === 0 || saveInFlight.current) return;
+    saveInFlight.current = true;
     setSaving(true);
     setSaveError(false);
-    const { error } = await supabase.from('meal_logs').insert(
-      cart.map((item) => ({
-        user_id: user.id,
-        menu_item_id: item.id,
-        quantity: 1,
-        meal_type: mealType,
-        logged_at: new Date().toISOString(),
-        ai_advice: advice,
-      }))
-    );
-    setSaving(false);
-    if (error) {
+    try {
+      const loggedAt = new Date().toISOString();
+      const { error } = await supabase.from('meal_logs').insert(
+        cart.map((item) => ({
+          user_id: user.id,
+          menu_item_id: item.id,
+          quantity: 1,
+          meal_type: mealType,
+          logged_at: loggedAt,
+          ai_advice: advice,
+        }))
+      );
+      if (error) {
+        setSaveError(true);
+        return;
+      }
+
+      setCart([]);
+      setAdvice(null);
+      setAdviceError('');
+      setLogRevision((value) => value + 1);
+      setSaved(true);
+    } catch {
       setSaveError(true);
-      return;
+    } finally {
+      saveInFlight.current = false;
+      setSaving(false);
     }
-    setLogRevision((value) => value + 1);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
   }
 
   return (
@@ -120,6 +140,7 @@ export default function MenuPage() {
             {LOCATIONS.map((loc) => (
               <button
                 key={loc}
+                disabled={saving}
                 onClick={() => setLocation(loc)}
                 className={`flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
                   location === loc
@@ -224,6 +245,12 @@ export default function MenuPage() {
         )}
       </div>
 
+      {saved && (
+        <p role="status" className="fixed bottom-20 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-xl bg-white px-4 py-3 text-sm font-semibold text-emerald-700 shadow-lg">
+          <CheckCircle className="w-4 h-4" /> 食事を記録しました
+        </p>
+      )}
+
       {/* Cart / Advice panel */}
       {cart.length > 0 && (
         <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-full max-w-2xl px-4 z-20">
@@ -235,7 +262,7 @@ export default function MenuPage() {
                 <span className="text-emerald-600 font-bold">{cartCalories}kcal</span>
                 <span className="text-gray-500 text-xs">P: {cartProtein.toFixed(1)}g</span>
               </div>
-              <button onClick={() => { setCart([]); setAdvice(null); setAdviceError(''); }} className="text-gray-400 hover:text-gray-600">
+              <button disabled={saving} aria-label="選択を解除" onClick={() => { setCart([]); setAdvice(null); setAdviceError(''); setSaveError(false); }} className="text-gray-400 hover:text-gray-600">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -250,7 +277,7 @@ export default function MenuPage() {
             <div className="flex gap-2">
               <button
                 onClick={getAdvice}
-                disabled={loadingAdvice}
+                disabled={loadingAdvice || saving}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
               >
                 {loadingAdvice ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
@@ -258,15 +285,11 @@ export default function MenuPage() {
               </button>
               <button
                 onClick={saveToLog}
-                disabled={saving || saved}
-                className={`flex-1 text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors ${
-                  saved
-                    ? 'bg-gray-100 text-gray-500'
-                    : 'border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50'
-                }`}
+                disabled={saving}
+                className="flex-1 border-2 border-emerald-500 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
               >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? <CheckCircle className="w-4 h-4" /> : null}
-                {saved ? '記録済み！' : '食事ログに保存'}
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                食事ログに保存
               </button>
             </div>
 

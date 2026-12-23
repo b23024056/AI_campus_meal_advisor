@@ -24,6 +24,7 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   const [form, setForm] = useState({
     full_name: profile?.full_name ?? '',
@@ -43,26 +44,38 @@ export default function ProfilePage() {
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (!supabase || !user) return;
+    if (!supabase || !user || saving) return;
     setSaving(true);
-    await supabase.from('profiles').upsert({
-      id: user.id,
-      full_name: form.full_name,
-      height_cm: parseFloat(form.height_cm) || null,
-      weight_kg: parseFloat(form.weight_kg) || null,
-      age: parseInt(form.age) || null,
-      nutrition_reference_sex: form.nutrition_reference_sex || null,
-      activity_level: form.activity_level,
-      goal: form.goal,
-      target_calories: parseInt(form.target_calories) || 2000,
-      target_protein: parseInt(form.target_protein) || 60,
-      updated_at: new Date().toISOString(),
-    });
-    await refreshProfile();
-    setSaving(false);
-    setSaved(true);
-    setEditing(false);
-    setTimeout(() => setSaved(false), 3000);
+    setSaved(false);
+    setSaveError(false);
+    try {
+      const { error } = await supabase.from('profiles').upsert({
+        id: user.id,
+        full_name: form.full_name,
+        height_cm: parseFloat(form.height_cm) || null,
+        weight_kg: parseFloat(form.weight_kg) || null,
+        age: parseInt(form.age) || null,
+        nutrition_reference_sex: form.nutrition_reference_sex || null,
+        activity_level: form.activity_level,
+        goal: form.goal,
+        target_calories: parseInt(form.target_calories) || 2000,
+        target_protein: parseInt(form.target_protein) || 60,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        setSaveError(true);
+        return;
+      }
+
+      await refreshProfile();
+      setSaved(true);
+      setEditing(false);
+      setTimeout(() => setSaved(false), 3000);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -235,22 +248,26 @@ export default function ProfilePage() {
           </div>
 
           {editing && (
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                className="flex-1 border-2 border-gray-200 text-gray-600 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors"
-              >
-                キャンセル
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                保存
-              </button>
+            <div className="space-y-2 pt-2">
+              {saveError && <p role="alert" className="text-sm text-red-700">プロフィールを保存できませんでした。もう一度お試しください。</p>}
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => { setSaveError(false); setEditing(false); }}
+                  className="flex-1 border-2 border-gray-200 text-gray-600 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  保存
+                </button>
+              </div>
             </div>
           )}
 

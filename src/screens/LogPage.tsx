@@ -72,6 +72,8 @@ export default function LogPage() {
   const { user, profile } = useAuth();
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()));
   const [weekOffset, setWeekOffset] = useState(0);
 
@@ -80,19 +82,20 @@ export default function LogPage() {
     let mounted = true;
     (async () => {
       setLoading(true);
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('meal_logs')
         .select('*, menu_items(*)')
         .eq('user_id', user.id)
         .order('logged_at', { ascending: false });
       if (!mounted) return;
-      setLogs((data as MealLog[]) ?? []);
+      setLoadError(Boolean(error));
+      if (!error) setLogs((data as MealLog[]) ?? []);
       setLoading(false);
     })();
     return () => {
       mounted = false;
     };
-  }, [user]);
+  }, [user, loadAttempt]);
 
   async function deleteLog(id: string) {
     if (!supabase) return;
@@ -162,6 +165,21 @@ export default function LogPage() {
     return (
       <div className="flex justify-center items-center h-64">
         <Loader2 className="w-8 h-8 text-emerald-500 animate-spin" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-10 text-center">
+        <p role="alert" className="text-sm text-red-700">食事ログを読み込めませんでした。</p>
+        <button
+          type="button"
+          onClick={() => { setLoading(true); setLoadAttempt((attempt) => attempt + 1); }}
+          className="mt-3 rounded-lg border border-emerald-600 px-4 py-2 text-sm font-semibold text-emerald-700"
+        >
+          再読み込み
+        </button>
       </div>
     );
   }
