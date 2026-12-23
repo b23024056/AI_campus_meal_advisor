@@ -193,7 +193,7 @@ export default function LogPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto pb-8 px-4">
+    <div className="max-w-2xl mx-auto pb-24 px-4">
       {/* Week navigation */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mt-4">
         <div className="flex items-center justify-between mb-4">
