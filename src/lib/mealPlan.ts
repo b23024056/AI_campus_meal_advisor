@@ -1,5 +1,9 @@
 import type { MealLog, MealType, MenuItem, Profile } from '../types/database';
 
+export function menuLocationLabel(location: string) {
+  return location === '第1食堂' ? '食堂' : location;
+}
+
 export const mealLabels: Record<MealType, string> = {
   breakfast: '朝食',
   lunch: '昼食',

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getNutritionTargets, loggedFood, mealLabels, mealsBeforeSuggestion, nutrientKeys, rankMenu, suggestedMeals } from '../lib/mealPlan';
+import { getNutritionTargets, loggedFood, mealLabels, mealsBeforeSuggestion, nutrientKeys, menuLocationLabel, rankMenu, suggestedMeals } from '../lib/mealPlan';
 import type { SuggestedMeal } from '../lib/mealPlan';
 import { useAuth } from '../context/AuthContext';
 import { getSaltTarget } from '../lib/saltTarget';
@@ -123,7 +123,7 @@ export default function MealSuggestions() {
           <ol className="mt-2 space-y-2">
             {result.choices.map((item) => (
               <li key={item.id} className="rounded-xl bg-gray-50 p-3">
-                <p className="text-sm font-semibold text-gray-900">{item.name} · {item.location}</p>
+                <p className="text-sm font-semibold text-gray-900">{item.name} · {menuLocationLabel(item.location)}</p>
                 <p className="mt-1 text-xs text-gray-600">
                   {item.calories} kcal · タンパク質 {item.protein_g} g · 脂質 {item.fat_min_g != null && item.fat_max_g != null ? `${item.fat_min_g}〜${item.fat_max_g}` : item.fat_g} g · 炭水化物 {item.carbs_g} g
                   {item.salt_equivalent_g != null && ` · 食塩相当量 ${item.salt_min_g != null && item.salt_max_g != null ? `${item.salt_min_g}〜${item.salt_max_g}` : item.salt_equivalent_g} g`}

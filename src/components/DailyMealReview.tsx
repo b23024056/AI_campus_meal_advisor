@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describeAdviceError } from '../lib/mealAdvice';
-import { loggedFood, rankMenu } from '../lib/mealPlan';
+import { loggedFood, menuLocationLabel, rankMenu } from '../lib/mealPlan';
 import type { NutrientTotals } from '../lib/mealPlan';
 import { supabase } from '../lib/supabase';
 import type { MealLog, MenuItem } from '../types/database';
@@ -131,7 +131,7 @@ export default function DailyMealReview({ nutrients, logs, targets, saltAmount, 
                 {review.menu.map((item) => (
                   <li key={item.id} className="rounded-xl bg-gray-50 p-3 text-sm">
                     <p className="font-semibold text-gray-900">{item.name}</p>
-                    <p className="text-xs text-gray-600">{item.location} · {item.calories} kcal · タンパク質 {item.protein_g} g</p>
+                    <p className="text-xs text-gray-600">{menuLocationLabel(item.location)} · {item.calories} kcal · タンパク質 {item.protein_g} g</p>
                   </li>
                 ))}
               </ol>
