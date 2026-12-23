@@ -63,7 +63,7 @@ export default function MenuPage() {
   }
 
   const cartCalories = cart.reduce((s, i) => s + i.calories, 0);
-  const cartProtein = cart.reduce((s, i) => s + i.protein_g, 0);
+  const cartProtein = cart.reduce((s, i) => s + (i.protein_g ?? 0), 0);
 
   async function getAdvice() {
     if (!profile || cart.length === 0 || loadingAdvice) return;
@@ -190,7 +190,7 @@ export default function MenuPage() {
                       <span className="text-xs text-gray-500">F: {item.fat_g}g</span>
                       <span className="text-xs text-gray-500">C: {item.carbs_g}g</span>
                     </div>
-                    <NutritionBar protein={item.protein_g} fat={item.fat_g} carbs={item.carbs_g} />
+                    <NutritionBar protein={item.protein_g ?? 0} fat={item.fat_g ?? 0} carbs={item.carbs_g ?? 0} />
                   </div>
                   <div className="text-right flex-shrink-0">
                     <p className="text-sm font-semibold text-gray-700">¥{item.price_yen}</p>

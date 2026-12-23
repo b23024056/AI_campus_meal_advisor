@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getNutritionTargets, loggedFood, mealLabels, mealsBeforeSuggestion, rankMenu, suggestedMeals } from '../lib/mealPlan';
+import { getNutritionTargets, loggedFood, mealLabels, mealsBeforeSuggestion, nutrientKeys, rankMenu, suggestedMeals } from '../lib/mealPlan';
 import type { SuggestedMeal } from '../lib/mealPlan';
 import { useAuth } from '../context/AuthContext';
 import { getSaltTarget } from '../lib/saltTarget';
@@ -8,7 +8,7 @@ import type { MealLog, MenuItem } from '../types/database';
 
 export default function MealSuggestions() {
   const { user, profile } = useAuth();
-  const [result, setResult] = useState<{ meal: SuggestedMeal; choices: MenuItem[]; ai: boolean }>();
+  const [result, setResult] = useState<{ meal: SuggestedMeal; choices: MenuItem[]; ai: boolean; partial: boolean }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -33,7 +33,8 @@ export default function MealSuggestions() {
       }
       const targets = getNutritionTargets(profile);
       const saltLimit = getSaltTarget(profile?.age, profile?.nutrition_reference_sex);
-      const consumed = mealsBeforeSuggestion((logs as MealLog[]) ?? [], meal).reduce((total, log) => {
+      const previousMeals = mealsBeforeSuggestion((logs as MealLog[]) ?? [], meal);
+      const consumed = previousMeals.reduce((total, log) => {
         const food = loggedFood(log);
         const salt = food?.salt_equivalent_g;
         return {
@@ -46,12 +47,8 @@ export default function MealSuggestions() {
         };
       }, { calories: 0, protein_g: 0, fat_g: 0, carbs_g: 0, salt: 0, saltComplete: true });
 
-      const remaining = {
-        calories: Math.max(0, targets.calories - consumed.calories),
-        protein_g: Math.max(0, targets.protein_g - consumed.protein_g),
-        fat_g: Math.max(0, targets.fat_g - consumed.fat_g),
-        carbs_g: Math.max(0, targets.carbs_g - consumed.carbs_g),
-      };
+      const knownNutrients = nutrientKeys.filter((key) => previousMeals.every((log) => loggedFood(log)?.[key] != null));
+      const remaining = Object.fromEntries(knownNutrients.map((key) => [key, Math.max(0, targets[key] - consumed[key])]));
       const remainingSalt = saltLimit !== null && (consumed.saltComplete || consumed.salt >= saltLimit)
         ? Math.max(0, saltLimit - consumed.salt) : null;
       const { data, error } = await supabase.from('menu_items').select('*').eq('available', true);
@@ -77,7 +74,7 @@ export default function MealSuggestions() {
       const ids: unknown[] = Array.isArray(ranked?.ids) ? ranked.ids : [];
       const chosen = [...new Set(ids)].flatMap((id) => candidates.filter((item) => item.id === id));
       const choices = [...chosen, ...candidates.filter((item) => !chosen.includes(item))].slice(0, 3);
-      setResult({ meal, choices, ai: chosen.length > 0 });
+      setResult({ meal, choices, ai: chosen.length > 0, partial: knownNutrients.length < nutrientKeys.length });
     } catch {
       setMessage('メニューを取得できませんでした。もう一度お試しください。');
     } finally {
@@ -122,13 +119,14 @@ export default function MealSuggestions() {
           <p className="mt-2 text-xs text-gray-600">
             {mealLabels[result.meal]}の候補 · {result.ai ? 'AIによる選択' : '栄養量による選択'}
           </p>
+          {result.partial && <p className="mt-1 text-xs text-gray-600">記録がそろっている栄養素を使って提案しています。</p>}
           <ol className="mt-2 space-y-2">
             {result.choices.map((item) => (
               <li key={item.id} className="rounded-xl bg-gray-50 p-3">
                 <p className="text-sm font-semibold text-gray-900">{item.name} · {item.location}</p>
                 <p className="mt-1 text-xs text-gray-600">
-                  {item.calories} kcal · タンパク質 {item.protein_g} g · 脂質 {item.fat_g} g · 炭水化物 {item.carbs_g} g
-                  {item.salt_equivalent_g != null && ` · 食塩相当量 ${item.salt_equivalent_g} g`}
+                  {item.calories} kcal · タンパク質 {item.protein_g} g · 脂質 {item.fat_min_g != null && item.fat_max_g != null ? `${item.fat_min_g}〜${item.fat_max_g}` : item.fat_g} g · 炭水化物 {item.carbs_g} g
+                  {item.salt_equivalent_g != null && ` · 食塩相当量 ${item.salt_min_g != null && item.salt_max_g != null ? `${item.salt_min_g}〜${item.salt_max_g}` : item.salt_equivalent_g} g`}
                 </p>
                 <button type="button" disabled={busy} onClick={() => record(item, result.meal)} className="mt-2 text-sm font-medium text-emerald-800 disabled:opacity-50">
                   {mealLabels[result.meal]}として記録

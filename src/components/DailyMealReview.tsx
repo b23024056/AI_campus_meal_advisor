@@ -10,6 +10,7 @@ interface NutrientComparison {
   amount: number;
   target: number;
   unit: 'g' | 'kcal';
+  partial?: boolean;
 }
 
 interface DailyMealReviewProps {
@@ -21,7 +22,8 @@ interface DailyMealReviewProps {
   saltComplete: boolean;
 }
 
-function describeDifference({ amount, target, unit }: NutrientComparison) {
+function describeDifference({ amount, target, unit, partial }: NutrientComparison) {
+  if (partial) return `登録済み分 ${amount.toFixed(1)} g（１日の合計は未確定）`;
   const difference = Number((amount - target).toFixed(unit === 'kcal' ? 0 : 1));
   if (difference === 0) return '目標量と同程度';
   return `目標より ${Math.abs(difference)} ${unit} ${difference > 0 ? '多め' : '少なめ'}`;
@@ -51,8 +53,8 @@ export default function DailyMealReview({ nutrients, logs, targets, saltAmount, 
         body: {
           kind: 'daily-meal-review',
           meals: meals.slice(0, 20),
-          incomplete: meals.length !== logs.length || meals.length > 20,
-          nutrients,
+          incomplete: meals.length !== logs.length || meals.length > 20 || nutrients.some((nutrient) => nutrient.partial),
+          nutrients: nutrients.filter((nutrient) => !nutrient.partial),
           salt: { amount: saltAmount, limit: saltLimit, complete: saltComplete },
           candidates: aiCandidates.map(({ id, name, calories, protein_g, fat_g, carbs_g, salt_equivalent_g }) =>
             ({ id, name, calories, protein_g, fat_g, carbs_g, salt_equivalent_g })),

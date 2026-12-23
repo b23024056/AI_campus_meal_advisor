@@ -10,7 +10,7 @@ import { requestMealAdvice } from '../lib/mealAdvice';
 import AiAdviceCard from '../components/AiAdviceCard';
 
 const LOCATIONS = ['第1食堂', '第2食堂', 'カフェ', '売店'];
-const CATEGORIES = ['すべて', '主食', '主菜', '副菜', '汁物', '甘味', '飲み物', 'その他'];
+const CATEGORIES = ['すべて', '主食', '主菜', '副菜', '汁物', 'デザート', '飲み物', 'その他'];
 
 export default function MenuPage() {
   const { user, profile } = useAuth();
@@ -80,10 +80,12 @@ export default function MenuPage() {
   }
 
   const cartCalories = cart.reduce((s, i) => s + i.calories, 0);
-  const cartProtein = cart.reduce((s, i) => s + i.protein_g, 0);
+  const cartProtein = cart.reduce((s, i) => s + (i.protein_g ?? 0), 0);
+
+  const cartNutritionIncomplete = cart.some((item) => item.protein_g == null || item.fat_g == null || item.carbs_g == null);
 
   async function getAdvice() {
-    if (!profile || cart.length === 0 || loadingAdvice) return;
+    if (!profile || cart.length === 0 || loadingAdvice || cartNutritionIncomplete) return;
     setLoadingAdvice(true);
     setAdvice(null);
     setAdviceError('');
@@ -229,14 +231,17 @@ export default function MenuPage() {
                     <div className="flex items-center gap-3 mt-2">
                       <span className="text-lg font-bold text-emerald-600">{item.calories}</span>
                       <span className="text-xs text-gray-400">kcal</span>
-                      <span className="text-xs text-gray-500">P: {item.protein_g}g</span>
-                      <span className="text-xs text-gray-500">F: {item.fat_g}g</span>
-                      <span className="text-xs text-gray-500">C: {item.carbs_g}g</span>
+                      <span className="text-xs text-gray-500">P: {item.protein_g == null ? '未登録' : item.protein_g + 'g'}</span>
+                      <span className="text-xs text-gray-500">F: {item.fat_min_g != null && item.fat_max_g != null ? `${item.fat_min_g}〜${item.fat_max_g}g` : item.fat_g == null ? '未登録' : item.fat_g + 'g'}</span>
+                      <span className="text-xs text-gray-500">C: {item.carbs_g == null ? '未登録' : item.carbs_g + 'g'}</span>
                     </div>
-                    <NutritionBar protein={item.protein_g} fat={item.fat_g} carbs={item.carbs_g} />
+                    {item.salt_min_g != null && item.salt_max_g != null && (
+                      <p className="text-xs text-gray-500">食塩相当量: {item.salt_min_g}〜{item.salt_max_g}g</p>
+                    )}
+                    {item.protein_g != null && item.fat_g != null && item.carbs_g != null && <NutritionBar protein={item.protein_g ?? 0} fat={item.fat_g ?? 0} carbs={item.carbs_g ?? 0} />}
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className="text-sm font-semibold text-gray-700">¥{item.price_yen}</p>
+                    <p className="text-sm font-semibold text-gray-700">{item.price_yen == null ? '価格未登録' : `¥${item.price_yen}`}</p>
                   </div>
                 </div>
               </div>
@@ -260,7 +265,7 @@ export default function MenuPage() {
                 <ShoppingCart className="w-4 h-4 text-emerald-600" />
                 <span className="font-semibold text-gray-900 text-sm">{cart.length}品選択中</span>
                 <span className="text-emerald-600 font-bold">{cartCalories}kcal</span>
-                <span className="text-gray-500 text-xs">P: {cartProtein.toFixed(1)}g</span>
+                <span className="text-gray-500 text-xs">P: {cartProtein.toFixed(1)}g{cart.some((item) => item.protein_g == null) && '（登録済み分）'}</span>
               </div>
               <button disabled={saving} aria-label="選択を解除" onClick={() => { setCart([]); setAdvice(null); setAdviceError(''); setSaveError(false); }} className="text-gray-400 hover:text-gray-600">
                 <X className="w-4 h-4" />
@@ -277,7 +282,7 @@ export default function MenuPage() {
             <div className="flex gap-2">
               <button
                 onClick={getAdvice}
-                disabled={loadingAdvice || saving}
+                disabled={loadingAdvice || saving || cartNutritionIncomplete}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
               >
                 {loadingAdvice ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
@@ -293,6 +298,7 @@ export default function MenuPage() {
               </button>
             </div>
 
+            {cartNutritionIncomplete && <p className="mt-2 text-xs text-gray-600">未登録の栄養素があるため、この組み合わせのAI評価は表示できません。食事ログには保存できます。</p>}
             {adviceError && <p role="alert" className="mt-2 text-sm text-red-700">{adviceError}</p>}
             {advice && <AiAdviceCard advice={advice} />}
           </div>

@@ -37,16 +37,18 @@ export function mealsBeforeSuggestion(logs: MealLog[], meal: SuggestedMeal) {
 
 export function rankMenu(
   menu: MenuItem[],
-  remaining: NutrientTotals,
+  remaining: Partial<NutrientTotals>,
   targets: NutrientTotals,
   meal: SuggestedMeal,
   remainingSalt: number | null,
 ) {
   const portions = suggestedMeals.length - suggestedMeals.indexOf(meal);
-  return menu.filter((item) => item.available).map((item) => {
+  return menu.filter((item) => item.available && nutrientKeys.every((key) => item[key] != null)).map((item) => {
     const nutrientScore = nutrientKeys.reduce((score, key) => {
-      const desired = remaining[key] / portions;
-      return score + Math.abs(item[key] - desired) / Math.max(1, targets[key]);
+      const remainingAmount = remaining[key];
+      if (remainingAmount == null) return score;
+      const desired = remainingAmount / portions;
+      return score + Math.abs((item[key] ?? 0) - desired) / Math.max(1, targets[key]);
     }, 0);
     const salt = item.salt_equivalent_g;
     const saltPenalty = remainingSalt === null ? 0

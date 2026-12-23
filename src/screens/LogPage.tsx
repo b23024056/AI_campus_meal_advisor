@@ -46,6 +46,7 @@ function NutrientProgress({ label, amount, target, barColor, upperLimit, partial
           </span>
         )}
       </div>
+      {partial && amount !== null && <p className="text-xs text-gray-600">登録済み分</p>}
       {percent !== null && (
         <div
           className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-200"
@@ -158,6 +159,13 @@ export default function LogPage() {
   const saltLimit = getSaltTarget(profile?.age, profile?.nutrition_reference_sex);
   const saltIncomplete = saltLogs.length < selectedLogs.length;
 
+  const missingProtein = selectedLogs.filter((log) => loggedFood(log)?.protein_g == null).length;
+  const missingFat = selectedLogs.filter((log) => loggedFood(log)?.fat_g == null).length;
+  const missingCarbs = selectedLogs.filter((log) => loggedFood(log)?.carbs_g == null).length;
+  const saltUpperTotal = saltLogs.reduce((total, log) =>
+    total + (log.menu_items?.salt_max_g ?? loggedFood(log)?.salt_equivalent_g ?? 0) * log.quantity, 0);
+  const includesEstimates = selectedLogs.some((log) => log.menu_items?.salt_max_g != null || log.menu_items?.fat_max_g != null);
+
   const dayNames = ['月', '火', '水', '木', '金', '土', '日'];
   const today = formatDate(new Date());
 
@@ -250,9 +258,9 @@ export default function LogPage() {
         <h3 className="mb-3 text-sm font-semibold text-gray-900">栄養摂取量</h3>
         <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
           <NutrientProgress label="カロリー" amount={selectedCalories} target={calorieTarget} barColor="bg-orange-500" unit="kcal" wide />
-          <NutrientProgress label="タンパク質" amount={selectedProtein} target={proteinTarget} barColor="bg-rose-500" />
-          <NutrientProgress label="脂質" amount={selectedFat} target={fatTarget} barColor="bg-amber-500" />
-          <NutrientProgress label="炭水化物" amount={selectedCarbs} target={carbsTarget} barColor="bg-sky-500" />
+          <NutrientProgress label="タンパク質" amount={missingProtein > 0 && missingProtein === selectedLogs.length ? null : selectedProtein} partial={missingProtein > 0} target={proteinTarget} barColor="bg-rose-500" />
+          <NutrientProgress label="脂質" amount={missingFat > 0 && missingFat === selectedLogs.length ? null : selectedFat} partial={missingFat > 0} target={fatTarget} barColor="bg-amber-500" />
+          <NutrientProgress label="炭水化物" amount={missingCarbs > 0 && missingCarbs === selectedLogs.length ? null : selectedCarbs} partial={missingCarbs > 0} target={carbsTarget} barColor="bg-sky-500" />
           <NutrientProgress
             label="食塩相当量"
             amount={saltIncomplete && saltLogs.length === 0 ? null : selectedSalt}
@@ -263,6 +271,10 @@ export default function LogPage() {
             wide
           />
         </div>
+        {includesEstimates && <p className="mt-2 text-xs text-gray-600">範囲で記載された栄養値は、上下限の平均を使って集計しています。</p>}
+        {saltLimit !== null && selectedSalt < saltLimit && saltUpperTotal >= saltLimit && (
+          <p className="mt-2 text-xs text-amber-800">食塩相当量は、上限で計算すると目標に達するか、超える可能性があります（登録済み分で最大 {saltUpperTotal.toFixed(2)} g）。</p>
+        )}
         {saltLimit === null && (
           <p className="mt-2 text-xs text-gray-600">
             プロフィールで12歳以上の年齢と栄養基準に用いる性別を設定すると、食塩の目標量が表示されます。
@@ -282,9 +294,9 @@ export default function LogPage() {
           targets={{ calories: calorieTarget, protein_g: proteinTarget, fat_g: fatTarget, carbs_g: carbsTarget }}
           nutrients={[
             { label: 'カロリー', amount: selectedCalories, target: calorieTarget, unit: 'kcal' },
-            { label: 'タンパク質', amount: selectedProtein, target: proteinTarget, unit: 'g' },
-            { label: '脂質', amount: selectedFat, target: fatTarget, unit: 'g' },
-            { label: '炭水化物', amount: selectedCarbs, target: carbsTarget, unit: 'g' },
+            { label: 'タンパク質', amount: selectedProtein, target: proteinTarget, unit: 'g', partial: missingProtein > 0 },
+            { label: '脂質', amount: selectedFat, target: fatTarget, unit: 'g', partial: missingFat > 0 },
+            { label: '炭水化物', amount: selectedCarbs, target: carbsTarget, unit: 'g', partial: missingCarbs > 0 },
           ]}
           saltAmount={selectedSalt}
           saltLimit={saltLimit}
@@ -338,7 +350,7 @@ export default function LogPage() {
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-xs font-semibold text-gray-600">{mealLabels[log.meal_type ?? 'lunch']}</span>
                     <span className="text-xs text-emerald-600 font-semibold">{loggedFood(log)?.calories}kcal</span>
-                    <span className="text-xs text-gray-400">P: {loggedFood(log)?.protein_g}g</span>
+                    <span className="text-xs text-gray-400">P: {loggedFood(log)?.protein_g == null ? '未登録' : loggedFood(log)?.protein_g + 'g'}</span>
                     <span className="text-xs text-gray-400">
                       {new Date(log.logged_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}
                     </span>
