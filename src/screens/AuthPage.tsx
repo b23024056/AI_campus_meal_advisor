@@ -1,20 +1,42 @@
 import { useState, FormEvent } from 'react';
+import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { Utensils, Mail, Lock, Loader2 } from 'lucide-react';
 
 export default function AuthPage() {
   const { signIn, signUp, configError } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [resetSent, setResetSent] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  function changeMode(next: typeof mode) {
+    setMode(next);
+    setPassword('');
+    setErrorMsg('');
+    setResetSent(false);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMsg('');
     setLoading(true);
     try {
+      if (mode === 'reset') {
+        if (!supabase) return;
+        setResetSent(false);
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: new URL('/reset-password', window.location.origin).href,
+        });
+        if (error) {
+          setErrorMsg('再設定メールの送信に失敗しました。少し時間をおいてお試しください。');
+        } else {
+          setResetSent(true);
+        }
+        return;
+      }
       const fn = mode === 'login' ? signIn : signUp;
       const { error } = await fn(email, password);
       if (error) setErrorMsg(error.message);
@@ -44,7 +66,8 @@ export default function AuthPage() {
               <button
                 type="button"
                 key={m}
-                onClick={() => setMode(m)}
+                disabled={loading}
+                onClick={() => changeMode(m)}
                 className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${
                   mode === m ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'
                 }`}
@@ -54,13 +77,16 @@ export default function AuthPage() {
             ))}
           </div>
 
+          {mode === 'reset' && <h2 className="mb-3 text-base font-semibold text-gray-900">パスワードの再設定</h2>}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">メールアドレス</label>
+              <label htmlFor="auth-email" className="block text-sm font-medium text-gray-700 mb-1">メールアドレス</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
+                  id="auth-email"
                   type="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -70,20 +96,32 @@ export default function AuthPage() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">パスワード</label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
-                  placeholder="••••••••"
-                />
+            {mode !== 'reset' && (
+              <div>
+                <label htmlFor="auth-password" className="block text-sm font-medium text-gray-700 mb-1">パスワード</label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input
+                    id="auth-password"
+                    type="password"
+                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
+                    placeholder="••••••••"
+                  />
+                </div>
               </div>
-            </div>
+            )}
+
+            {mode === 'login' && (
+              <button type="button" disabled={loading} onClick={() => changeMode('reset')} className="text-sm font-medium text-emerald-800 underline">
+                パスワードを忘れた場合
+              </button>
+            )}
+
+            {resetSent && <p role="status" className="text-sm text-emerald-800">登録済みのアドレスであれば、再設定メールが届きます。</p>}
 
             {errorMsg && (
               <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{errorMsg}</p>
@@ -101,7 +139,7 @@ export default function AuthPage() {
               className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {mode === 'login' ? 'ログイン' : 'アカウント作成'}
+              {mode === 'reset' ? '再設定メールを送る' : mode === 'login' ? 'ログイン' : 'アカウント作成'}
             </button>
           </form>
         </div>
