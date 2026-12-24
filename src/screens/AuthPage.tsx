@@ -9,6 +9,7 @@ export default function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -17,10 +18,12 @@ export default function AuthPage() {
     setPassword('');
     setErrorMsg('');
     setResetSent(false);
+    setRegistrationSubmitted(false);
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    setRegistrationSubmitted(false);
     setErrorMsg('');
     setLoading(true);
     try {
@@ -40,6 +43,7 @@ export default function AuthPage() {
       const fn = mode === 'login' ? signIn : signUp;
       const { error } = await fn(email, password);
       if (error) setErrorMsg(error.message);
+      else if (mode === 'register') setRegistrationSubmitted(true);
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : '予期しないエラーが発生しました');
     } finally {
@@ -119,6 +123,12 @@ export default function AuthPage() {
               <button type="button" disabled={loading} onClick={() => changeMode('reset')} className="text-sm font-medium text-emerald-800 underline">
                 パスワードを忘れた場合
               </button>
+            )}
+
+            {registrationSubmitted && (
+              <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                確認メールのリンクを開いて、登録を完了してください。メールが見当たらない場合は、迷惑メールフォルダもご確認ください。
+              </p>
             )}
 
             {resetSent && <p role="status" className="text-sm text-emerald-800">登録済みのアドレスであれば、再設定メールが届きます。</p>}
